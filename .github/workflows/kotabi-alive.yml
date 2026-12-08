@@ -2,8 +2,8 @@ name: Kotabi Alive
 
 on:
   schedule:
-    # Berjalan setiap 1 jam sekali (di menit ke-0)
-    - cron: '0 * * * *'
+    # Berjalan setiap 1 jam sekali pada menit ke-37 (berbeda dari Klinik Kita agar tidak antre)
+    - cron: '37 * * * *'
   workflow_dispatch: # Memungkinkan untuk di-run secara manual
 
 jobs:
@@ -13,8 +13,35 @@ jobs:
       - name: Ping Supabase Database
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL_KOTABI }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY_KOTABI }}
         run: |
           curl -i -X GET "${SUPABASE_URL}/rest/v1/" \
-            -H "apikey: ${SUPABASE_ANON_KEY_KOTABI}" \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}"
+
+  keep-repo-alive:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Cek Jam (Hanya Commit 1 Hari Sekali)
+        id: check_hour
+        run: |
+          # Berjalan setiap hari pada jam 01 UTC (sekitar 08:37 WIB)
+          if [ "$(date +%H)" == "01" ]; then
+            echo "run_commit=true" >> $GITHUB_OUTPUT
+          else
+            echo "run_commit=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Checkout Repository
+        if: steps.check_hour.outputs.run_commit == 'true'
+        uses: actions/checkout@v4
+
+      - name: Buat Empty Commit
+        if: steps.check_hour.outputs.run_commit == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git commit --allow-empty -m "chore(kotabi): keep repository active"
+          git push
